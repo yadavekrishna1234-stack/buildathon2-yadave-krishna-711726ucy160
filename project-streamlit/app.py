@@ -1,59 +1,47 @@
-"""
-My Buildathon 2 project (Streamlit)
-TODO: change this line to your project name
-
-Run (terminal inside the project-streamlit folder):
-    streamlit run app.py
-
-This boilerplate already works: you type something, click Add, and it shows a list.
-Keep the 7-part structure, and replace the example parts with YOUR idea.
-"""
+import requests
+import pandas as pd
 import streamlit as st
 
-# ---------- 1. Page setup ----------
-# TODO: your app's name and an emoji
-st.set_page_config(page_title="My Project", page_icon="🚀")
+st.set_page_config(page_title="Weather App", page_icon="🌤️")
+st.title("🌤️ Weather App")
 
+city = st.text_input("Enter a city", "Chennai")
 
-# ---------- 2. Memory (session_state) ----------
-# Everything your app must REMEMBER between clicks goes here.
-# (Remember: every click reruns this whole file from the top.)
-# TODO: add what your app needs, e.g. st.session_state.score = 0
-if "entries" not in st.session_state:
-    st.session_state.entries = []
+if city:
+    geo = requests.get(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        params={"name": city, "count": 1},
+    ).json()
 
-
-# ---------- 3. Sidebar (optional) ----------
-with st.sidebar:
-    st.header("About")
-    st.write("TODO: one line about your app, and your name")
-
-
-# ---------- 4. Title ----------
-st.title("🚀 My Project")
-st.caption("TODO: say in one sentence what your app does")
-
-
-# ---------- 5. Inputs ----------
-# TODO: replace with your inputs (text_input, number_input, selectbox, slider...)
-text = st.text_input("Type something")
-
-
-# ---------- 6. Action + logic ----------
-# TODO: replace with what should happen when the user clicks
-if st.button("Add"):
-    if text:
-        st.session_state.entries.append(text)
-        st.success(f"Added: {text}")
+    if "results" not in geo:
+        st.error("City not found.")
     else:
-        st.warning("Please type something first.")
+        place = geo["results"][0]
+        st.subheader(f"{place['name']}, {place.get('country', '')}")
 
+        data = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": place["latitude"],
+                "longitude": place["longitude"],
+                "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
+                "daily": "temperature_2m_max,temperature_2m_min",
+                "timezone": "auto",
+            },
+        ).json()
 
-# ---------- 7. Output ----------
-# TODO: show your results: st.write, st.metric, st.table, st.bar_chart...
-st.subheader("Your items")
-if st.session_state.entries:
-    for number, item in enumerate(st.session_state.entries, start=1):
-        st.write(f"{number}. {item}")
-else:
-    st.info("Nothing yet. Add something above!")
+        current = data["current"]
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Temperature", f"{current['temperature_2m']} °C")
+        col2.metric("Humidity", f"{current['relative_humidity_2m']} %")
+        col3.metric("Wind", f"{current['wind_speed_10m']} km/h")
+
+        st.write("### 7-Day Forecast")
+        daily = pd.DataFrame(
+            {
+                "Max °C": data["daily"]["temperature_2m_max"],
+                "Min °C": data["daily"]["temperature_2m_min"],
+            },
+            index=data["daily"]["time"],
+        )
+        st.line_chart(daily)
